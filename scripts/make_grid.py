@@ -65,8 +65,9 @@ def stage2b(top):
 def stage4(aqfn_q, plain_q):
     a = QuantumConfig(**aqfn_q)
     p = QuantumConfig(**plain_q)
+    ent_ablation = "aqfn_entangle" if a.entanglement == "none" else "aqfn_noentangle"
     models = ["linear", "mlp", "vqc_original", "matched_bottleneck", "sinusoidal", "classical_fusion",
-              "aqfn_noscale", "aqfn_noresidual", "aqfn", "aqfn_noreupload", "aqfn_noentangle",
+              "aqfn_noscale", "aqfn_noresidual", "aqfn", "aqfn_noreupload", ent_ablation,
               "aqfn_fixedgate", "aqfn_nooutscale"]
     out = []
     for m, f, s in itertools.product(models, [0.1, 0.25, 0.5, 1.0], range(5)):
@@ -83,9 +84,10 @@ def write(name, runs):
     """Write unique runs, skipping any already in an earlier stage's run list."""
     os.makedirs("configs", exist_ok=True)
     seen = set()
-    for prev in ("stage2a", "stage2b"):
+    # screening stages reuse each other's runs; Stage 4 is self-contained (all 5 seeds re-run)
+    for prev in (("stage2a",) if name == "stage2b" else ()):
         p = f"configs/{prev}.jsonl"
-        if prev != name and os.path.exists(p):
+        if os.path.exists(p):
             seen |= {RunConfig(**json.loads(l)).run_id() for l in open(p)}
     from dataclasses import asdict
     n = 0

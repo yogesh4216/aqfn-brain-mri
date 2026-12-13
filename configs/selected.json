@@ -1,0 +1,11 @@
+{
+  "stage": "3",
+  "date": "2026-12-14",
+  "rule": "ANALYSIS_PLAN.md section 3: best mean validation macro-F1 over Stage 2a+2b cells (ties < 0.002 by NLL, then parameters)",
+  "source": "results/stage2b/ranking_stage3.csv, rank 1 (score 0.9154 vs 0.9122 for rank 2)",
+  "plain_vqc": {"in_dim": 8, "n_qubits": 8, "n_layers": 2, "encoding": "reupload", "angle_map": "pi_sigmoid",
+                "entanglement": "none", "output_scale": false, "init": "uniform"},
+  "aqfn": {"in_dim": 8, "n_qubits": 8, "n_layers": 2, "encoding": "reupload", "angle_map": "adaptive",
+           "entanglement": "none", "output_scale": true, "init": "uniform"},
+  "quantum_lr": "same as classical (1e-3)"
+}

@@ -21,7 +21,7 @@ MODEL_NAMES = (
     "aqfn_noresidual",     # 8  AQFN without residual path / gate
     "aqfn",                # 9
     # single-component ablations
-    "aqfn_noreupload", "aqfn_noentangle", "aqfn_fixedgate", "aqfn_nooutscale",
+    "aqfn_noreupload", "aqfn_noentangle", "aqfn_entangle", "aqfn_fixedgate", "aqfn_nooutscale",
     "vqc_plain",           # H1/H2 interventions: plain VQC head with configurable scaling
 )
 
@@ -40,6 +40,8 @@ def _aqfn_cfg(base: FusionConfig, name: str) -> FusionConfig:
             q.encoding = "ry"
     elif name == "aqfn_noentangle":
         q.entanglement = "none"
+    elif name == "aqfn_entangle":  # used when the selected circuit has no entanglement
+        q.entanglement = "linear"
     elif name == "aqfn_fixedgate":
         c.fixed_gate = 0.5
     elif name == "aqfn_nooutscale":
