@@ -1,0 +1,12 @@
+# Tested in the development container (Python 3.13, CPU) on 13 Dec 2026.
+# Kaggle's GPU image provides torch/torchvision; install the rest with
+#   pip install pennylane==0.45.1
+torch>=2.4
+torchvision>=0.19
+pennylane==0.45.1
+numpy>=2.0
+pandas>=2.2
+scikit-learn>=1.5
+scipy>=1.13
+pillow>=10
+pytest>=8

@@ -1,0 +1,101 @@
+# Analysis plan (pre-registered)
+
+Study: *When does a quantum branch help a hybrid brain-MRI classifier? Mechanistic
+diagnosis and controlled attribution with gated quantum–classical fusion.*
+
+Plan frozen: 13 December 2026, before any Stage 2 run. Changes after this date are
+listed at the bottom with a reason and date. The plan document with the literature
+review is kept separately; this file is the operational version.
+
+Related work by the same author: Muralidharan, Y., *Do variational quantum layers
+and Kolmogorov–Arnold heads help brain-tumour MRI classification? A controlled
+data-efficiency study on BRISC 2025*, under review at Quantum Machine Intelligence.
+Its per-image predictions motivate H1 and are not re-analysed as results here.
+
+## 1. Data
+
+| Set | Role | Rule |
+| --- | --- | --- |
+| BRISC 2025 train (5,000) | train + validation | 80/20 stratified, near-duplicate clusters kept whole (pHash, Hamming ≤ 6); one split per seed |
+| BRISC 2025 test (1,000) | internal test | Official split; loaded only in Stage 6 |
+| BDNeuro-MRI v9 (5,941) | external test | All images except those matching any BRISC image; one image per near-duplicate cluster |
+| PMRAM (optional) | second external test | Same rule; augmented copies collapse into their original's cluster |
+
+Training fractions 10/25/50/100% are nested per seed. No patient identifiers exist
+in any set; resampling is at image level.
+
+## 2. Models
+
+Numbering as in the plan document: 1 linear, 2 MLP, 3 original VQC, 4 matched
+bottleneck, 5 sinusoidal surrogate, 6 classical fusion (AQFN with the circuit
+replaced by model 5's branch), 7 AQFN without adaptive scaling/output scaling,
+8 AQFN without residual path, 9 AQFN. Ablations: no re-uploading, no entanglement,
+fixed 0.5 gate, no output scaling. Models 4–6 are matched to AQFN's trainable
+parameter count within 2% (checked by `tests/test_heads.py`; achieved error saved
+in each run's `config.json`).
+
+## 3. Selection (Stages 2–3)
+
+- Stage 2a: 48 circuits (width 4/6/8 × depth 1/2/4/6 × 4 encodings), model
+  `vqc_plain`, frozen features, fractions 10% and 100%, seeds 0–1.
+- Ranking score: mean validation macro-F1 over the four (fraction, seed) cells;
+  ties (< 0.002) broken by lower validation NLL, then fewer circuit parameters.
+- Stage 2b: top 3 circuits; one-factor sweeps of entanglement, bottleneck d,
+  quantum learning rate (same / 1e-2) × initialisation (uniform / near-zero).
+- Stage 3: the single best Stage 2b configuration becomes the AQFN circuit; the
+  best configuration with `pi_sigmoid` angles and no output scaling becomes the
+  "plain VQC" used for H1/H2. Both are written to `configs/selected.json` and
+  committed before Stage 4 starts.
+- Screening results are never reported as evidence for any hypothesis.
+
+## 4. Hypotheses, comparisons and families
+
+Primary metric: accuracy on the BRISC test set, compared with exact McNemar tests
+on the 5-seed soft-vote predictions. Holm correction within each family.
+α = 0.05 after correction.
+
+| Family | Hypothesis | Stage | Comparisons (each at 10/25/50/100%) | Tests |
+| --- | --- | --- | --- | --- |
+| F1 | H1 bounded readout | 4 (frozen) | plain VQC + output scale vs plain VQC | 4 |
+| F2 | H2 angle saturation | 4 (frozen) | plain VQC adaptive angles vs `pi_sigmoid` | 4 |
+| F3 | H3 quantum attribution | 5 (end-to-end) | AQFN vs classical fusion; AQFN vs matched bottleneck; AQFN vs MLP | 12 |
+| F4 | H5 external transfer | 6 | AQFN vs classical fusion on BDNeuro (100% models) | 1 |
+
+Co-primary for F1 and F2: test NLL difference with 95% paired bootstrap CI.
+
+Refutation criteria (fixed):
+
+- H1 refuted if output scaling closes < 25% of the accuracy gap between plain VQC
+  and MLP at 10% data **and** its NLL CI includes 0.
+- H2 refuted if the saturated-angle fraction (|z| > 3 before sigmoid) is < 5% at
+  the best validation epoch, or the F2 tests and NLL CIs show no difference.
+- H3 (quantum contribution) supported only if AQFN beats classical fusion in F3
+  **and** Q-shuffle lowers AQFN accuracy by ≥ 0.5 pp (bootstrap CI excluding 0).
+  A non-significant F3 result is reported as a CI on the difference; the 1 pp
+  margin is used only to state whether a practically relevant effect is excluded.
+- H4 descriptive: gradient variance of circuit parameters vs width and depth,
+  from Stage 2a histories. No test.
+- H5: Spearman rank correlation of model accuracies between BRISC test and
+  BDNeuro; reported with bootstrap CI. Plus the single F4 test.
+
+## 5. Secondary and descriptive outputs
+
+Balanced accuracy, macro-F1, MCC, macro AUROC, per-class sensitivity/specificity,
+ECE (15 bins), Brier, reliability curves, robustness drop under 4 corruptions × 3
+severities, gate statistics, linear CKA (q′, c, u), Meyer–Wallach entanglement and
+Sim et al. expressibility of the selected circuits, trainable parameters, training
+time, inference latency, peak memory, circuit evaluations, gate count and depth.
+Simulated circuit cost is never presented as quantum-hardware cost.
+
+## 6. Training protocol
+
+AdamW, cosine schedule to 1e-6, weight decay 1e-3 (0 on circuit parameters),
+class-weighted cross-entropy, model selection by validation macro-F1.
+Frozen: 40 epochs, batch 64, lr 1e-3. End-to-end: 20 epochs, batch 16, lr 1e-3
+for all parameters (backbone included), as for the EfficientNet-B0 models in Study 1. Same budget for every model.
+
+## 7. Changes after freezing
+
+| Date | Change | Reason |
+| --- | --- | --- |
+| | | |

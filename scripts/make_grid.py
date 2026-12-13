@@ -1,0 +1,103 @@
+"""Write the run lists for each stage as JSON-lines files in configs/.
+
+Stage 2a: 3 widths x 4 depths x 4 encodings, linear entanglement, d = n,
+          fractions {0.1, 1.0}, seeds {0, 1}; model = vqc_plain (no residual) so
+          the circuit alone is screened.
+Stage 2b and 4 need the Stage 2a/3 selections; pass them with --top / --aqfn.
+"""
+import argparse
+import copy
+import itertools
+import json
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from aqfn.models.heads import FusionConfig  # noqa: E402
+from aqfn.models.quantum import InfeasibleConfig, QuantumConfig, upload_plan  # noqa: E402
+from aqfn.train import RunConfig  # noqa: E402
+
+ENC = [("ry", "pi_sigmoid", False), ("multiaxis", "pi_sigmoid", False),
+       ("reupload", "pi_sigmoid", False), ("reupload", "adaptive", True)]
+
+
+def rc(model, q: QuantumConfig, fraction, seed, **kw):
+    f = FusionConfig(d=q.in_dim, quantum=q)
+    return RunConfig(model=model, fraction=fraction, seed=seed, fusion=f.to_dict(),
+                     plain_quantum=q.to_dict() if model == "vqc_plain" else None, **kw)
+
+
+def feasible(q):
+    try:
+        upload_plan(q)
+        return True
+    except InfeasibleConfig:
+        return False
+
+
+def stage2a():
+    out = []
+    for n, L, (enc, amap, osc) in itertools.product([4, 6, 8], [1, 2, 4, 6], ENC):
+        q = QuantumConfig(in_dim=n, n_qubits=n, n_layers=L, encoding=enc, angle_map=amap,
+                          entanglement="linear", output_scale=osc)
+        for frac, seed in itertools.product([0.1, 1.0], [0, 1]):
+            out.append(rc("vqc_plain", q, frac, seed))
+    return out
+
+
+def stage2b(top):
+    out = []
+    for base in top:
+        b = QuantumConfig(**base)
+        for ent in ["none", "linear", "circular", "full"]:
+            q = copy.deepcopy(b); q.entanglement = ent
+            out += [rc("vqc_plain", q, f, s) for f in (0.1, 1.0) for s in (0, 1)]
+        for d in [4, 8, 16, 32]:
+            q = copy.deepcopy(b); q.in_dim = d
+            if feasible(q):
+                out += [rc("vqc_plain", q, f, s) for f in (0.1, 1.0) for s in (0, 1)]
+        for qlr, init in itertools.product([None, 1e-2], ["uniform", "small"]):
+            q = copy.deepcopy(b); q.init = init
+            out += [rc("vqc_plain", q, f, s, quantum_lr=qlr) for f in (0.1, 1.0) for s in (0, 1)]
+    return out
+
+
+def stage4(aqfn_q, plain_q):
+    a = QuantumConfig(**aqfn_q)
+    p = QuantumConfig(**plain_q)
+    models = ["linear", "mlp", "vqc_original", "matched_bottleneck", "sinusoidal", "classical_fusion",
+              "aqfn_noscale", "aqfn_noresidual", "aqfn", "aqfn_noreupload", "aqfn_noentangle",
+              "aqfn_fixedgate", "aqfn_nooutscale"]
+    out = []
+    for m, f, s in itertools.product(models, [0.1, 0.25, 0.5, 1.0], range(5)):
+        out.append(rc(m, a, f, s))
+    # H1/H2 interventions on the plain VQC: angle map x output scaling
+    for amap, osc in itertools.product(["pi_sigmoid", "adaptive"], [False, True]):
+        q = copy.deepcopy(p); q.angle_map, q.output_scale = amap, osc
+        for f, s in itertools.product([0.1, 0.25, 0.5, 1.0], range(5)):
+            out.append(rc("vqc_plain", q, f, s))
+    return out
+
+
+def write(name, runs):
+    os.makedirs("configs", exist_ok=True)
+    from dataclasses import asdict
+    with open(f"configs/{name}.jsonl", "w") as fh:
+        for r in runs:
+            fh.write(json.dumps(asdict(r)) + "\n")
+    print(name, len(runs), "runs")
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--stage", choices=["2a", "2b", "4"], required=True)
+    ap.add_argument("--top", help="JSON list of 3 QuantumConfig dicts (for 2b)")
+    ap.add_argument("--aqfn", help="JSON QuantumConfig dict chosen in Stage 3 (for 4)")
+    ap.add_argument("--plain", help="JSON QuantumConfig dict for the plain VQC (for 4)")
+    a = ap.parse_args()
+    if a.stage == "2a":
+        write("stage2a", stage2a())
+    elif a.stage == "2b":
+        write("stage2b", stage2b(json.loads(a.top)))
+    else:
+        write("stage4", stage4(json.loads(a.aqfn), json.loads(a.plain)))
