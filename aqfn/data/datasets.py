@@ -25,12 +25,22 @@ MEAN, STD = (0.485, 0.456, 0.406), (0.229, 0.224, 0.225)
 
 
 def class_of(folder: str) -> int:
+    """Map a class folder name to the shared label order.
+
+    Handles names such as "glioma", "Glioma_Tumor", "512Glioma", "No Tumor", "normal".
+    """
     key = folder.strip().lower().replace("-", "_")
     if key in CLASS_ALIASES:
         return CLASS_ALIASES[key]
-    key2 = key.replace("_", " ")
-    if key2 in CLASS_ALIASES:
-        return CLASS_ALIASES[key2]
+    k = "".join(ch for ch in key if ch.isalpha())
+    if k.startswith("no") and "tumo" in k or k in ("normal", "healthy", "notumor"):
+        return 2
+    if "glioma" in k:
+        return 0
+    if "mening" in k:
+        return 1
+    if "pituitar" in k:
+        return 3
     raise KeyError(f"unknown class folder {folder!r}; add it to CLASS_ALIASES")
 
 

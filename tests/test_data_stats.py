@@ -64,3 +64,11 @@ def test_metrics_perfect_and_ece():
     assert m["accuracy"] == 1 and m["ece"] == pytest.approx(0) and m["mcc"] == pytest.approx(1)
     flat = np.full((100, 4), 0.25)
     assert ece(flat, y) == pytest.approx(0.0, abs=1e-9) or ece(flat, y) >= 0
+
+
+def test_class_folder_names():
+    from aqfn.data.datasets import class_of
+    for name, y in [("glioma", 0), ("Glioma_Tumor", 0), ("512Glioma", 0), ("512Meningioma", 1),
+                    ("512Pituitary", 3), ("512Normal", 2), ("No Tumor", 2), ("no_tumor", 2),
+                    ("notumor", 2), ("Pituitary", 3)]:
+        assert class_of(name) == y, name
