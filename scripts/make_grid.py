@@ -80,12 +80,23 @@ def stage4(aqfn_q, plain_q):
 
 
 def write(name, runs):
+    """Write unique runs, skipping any already in an earlier stage's run list."""
     os.makedirs("configs", exist_ok=True)
+    seen = set()
+    for prev in ("stage2a", "stage2b"):
+        p = f"configs/{prev}.jsonl"
+        if prev != name and os.path.exists(p):
+            seen |= {RunConfig(**json.loads(l)).run_id() for l in open(p)}
     from dataclasses import asdict
+    n = 0
     with open(f"configs/{name}.jsonl", "w") as fh:
         for r in runs:
+            if r.run_id() in seen:
+                continue
+            seen.add(r.run_id())
             fh.write(json.dumps(asdict(r)) + "\n")
-    print(name, len(runs), "runs")
+            n += 1
+    print(name, n, "new runs")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,41 @@
+{
+  "exact_rule": "phash distance 0 or EfficientNet-B0 cosine >= 0.99",
+  "brisc_test_exact_dup_of_train": 112,
+  "brisc_test_exact_dup_by_class": [
+    2,
+    101,
+    0,
+    9
+  ],
+  "brisc_test_clean_n": 888,
+  "brisc_test_phash_0": 106,
+  "brisc_test_phash_1_2": 55,
+  "brisc_test_phash_3_4": 160,
+  "brisc_test_phash_5_6": 225,
+  "brisc_test_phash_7_10": 350,
+  "reference_pools": [
+    "brisc_train",
+    "brisc_test",
+    "nickparvar"
+  ],
+  "bdneuro_total": 5941,
+  "bdneuro_exact_phash_match_to_pool": 3948,
+  "bdneuro_near_match_to_pool_le6": 4493,
+  "bdneuro_eval_n": 1174,
+  "bdneuro_eval_by_class": [
+    561,
+    202,
+    191,
+    220
+  ],
+  "pmram_total": 1505,
+  "pmram_exact_phash_match_to_pool": 775,
+  "pmram_near_match_to_pool_le6": 923,
+  "pmram_eval_n": 453,
+  "pmram_eval_by_class": [
+    139,
+    238,
+    76,
+    0
+  ]
+}

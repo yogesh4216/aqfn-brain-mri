@@ -93,6 +93,11 @@ def main():
             sheet(pairs, os.path.join(a.manifests, f"inspect_test_vs_train_{name}.png"),
                   f"BRISC test (left) vs nearest train (right), pHash {lo}-{hi}")
     pd.DataFrame({"idx": np.nonzero(~exact)[0]}).to_csv(os.path.join(a.manifests, "brisc_test_clean.csv"), index=False)
+    # sensitivity subset: also drop same-scan neighbours (pHash <= 4), see ANALYSIS_PLAN.md section 7
+    same_scan = exact | (nn["phash_d"] <= 4)
+    rep["brisc_test_sensitivity_n"] = int((~same_scan).sum())
+    pd.DataFrame({"idx": np.nonzero(~same_scan)[0]}).to_csv(
+        os.path.join(a.manifests, "brisc_test_sensitivity.csv"), index=False)
 
     # externals: drop anything matching BRISC or a reference pool
     refs = [k for k in ("nickparvar",) if os.path.exists(os.path.join(a.manifests, f"{k}.csv"))]

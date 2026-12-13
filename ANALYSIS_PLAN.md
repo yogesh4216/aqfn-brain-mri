@@ -18,6 +18,7 @@ Its per-image predictions motivate H1 and are not re-analysed as results here.
 | --- | --- | --- |
 | BRISC 2025 train (5,000) | train + validation | 80/20 stratified, near-duplicate clusters kept whole (pHash, Hamming ≤ 6); one split per seed |
 | BRISC 2025 test, clean subset (888) | internal test, **primary** | Official test minus the 112 images that are exact duplicates of a training image (pHash distance 0 or EfficientNet-B0 cosine ≥ 0.99); loaded only in Stage 6 |
+| BRISC 2025 test, same-scan excluded (674) | internal test, sensitivity analysis | Clean subset minus test images within pHash distance 4 of a training image (adjacent slices of the same scan) |
 | BRISC 2025 test, official (1,000) | internal test, secondary | Reported for comparability with published work |
 | BDNeuro-MRI v9 (1,823 of 5,941) | external test, **exploratory** | Only images with no pHash match (≤ 6) to BRISC or the Nickparvar pool and no feature match (cos ≥ 0.99); one per internal cluster |
 | PMRAM raw (657 of 1,505) | external test, exploratory | Same rule; no pituitary images survive, so 3-class metrics only |
@@ -101,4 +102,5 @@ for all parameters (backbone included), as for the EfficientNet-B0 models in Stu
 | --- | --- | --- |
 | 2026-12-13 | Primary internal test = BRISC test minus 112 exact train duplicates; official 1,000 reported as secondary | Stage 1 audit found 106 test images with pHash distance 0 and 109 with feature cosine ≥ 0.99 to a training image (union 112, 101 of them meningioma), despite the dataset's stated deduplication |
 | 2026-12-13 | Near-duplicate bins (pHash 1–6, cosine 0.95–0.99) inspected visually (24 random pairs per bin) before any test evaluation; a bin is added to the exclusion only if ≥ 90% of inspected pairs show the same slice | Nearest-neighbour label agreement alone cannot separate duplicates from same-class look-alikes |
+| 2026-12-13 | Visual check done (24 random pairs per bin, before any test evaluation). pHash 0: 24/24 identical images, exclusion confirmed. pHash 1–2: 24/24 the same scan but neighbouring slices, not the same slice; pHash 3–4: most pairs the same scan; 5–6: about half; 7–10: a minority. By the rule above no further bin is excluded from the primary subset. A pre-specified sensitivity subset excluding pHash ≤ 4 (674 images) is added | Same-patient overlap between BRISC train and test is widespread and cannot be removed without patient IDs; it is reported as a limitation. Contact sheets are saved in the repo |
 | 2026-12-13 | External sets filtered against BRISC + Nickparvar pool; H5/F4 downgraded to exploratory | 3,235 of 5,941 BDNeuro and 532 of 1,505 PMRAM images are exact pHash matches to BRISC images, so neither set can be described as independent hospital data |
