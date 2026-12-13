@@ -17,9 +17,10 @@ Its per-image predictions motivate H1 and are not re-analysed as results here.
 | Set | Role | Rule |
 | --- | --- | --- |
 | BRISC 2025 train (5,000) | train + validation | 80/20 stratified, near-duplicate clusters kept whole (pHash, Hamming ≤ 6); one split per seed |
-| BRISC 2025 test (1,000) | internal test | Official split; loaded only in Stage 6 |
-| BDNeuro-MRI v9 (5,941) | external test | All images except those matching any BRISC image; one image per near-duplicate cluster |
-| PMRAM (optional) | second external test | Same rule; augmented copies collapse into their original's cluster |
+| BRISC 2025 test, clean subset (888) | internal test, **primary** | Official test minus the 112 images that are exact duplicates of a training image (pHash distance 0 or EfficientNet-B0 cosine ≥ 0.99); loaded only in Stage 6 |
+| BRISC 2025 test, official (1,000) | internal test, secondary | Reported for comparability with published work |
+| BDNeuro-MRI v9 (1,823 of 5,941) | external test, **exploratory** | Only images with no pHash match (≤ 6) to BRISC or the Nickparvar pool and no feature match (cos ≥ 0.99); one per internal cluster |
+| PMRAM raw (657 of 1,505) | external test, exploratory | Same rule; no pituitary images survive, so 3-class metrics only |
 
 Training fractions 10/25/50/100% are nested per seed. No patient identifiers exist
 in any set; resampling is at image level.
@@ -50,7 +51,7 @@ in each run's `config.json`).
 
 ## 4. Hypotheses, comparisons and families
 
-Primary metric: accuracy on the BRISC test set, compared with exact McNemar tests
+Primary metric: accuracy on the clean BRISC test subset (Section 1), compared with exact McNemar tests
 on the 5-seed soft-vote predictions. Holm correction within each family.
 α = 0.05 after correction.
 
@@ -59,7 +60,7 @@ on the 5-seed soft-vote predictions. Holm correction within each family.
 | F1 | H1 bounded readout | 4 (frozen) | plain VQC + output scale vs plain VQC | 4 |
 | F2 | H2 angle saturation | 4 (frozen) | plain VQC adaptive angles vs `pi_sigmoid` | 4 |
 | F3 | H3 quantum attribution | 5 (end-to-end) | AQFN vs classical fusion; AQFN vs matched bottleneck; AQFN vs MLP | 12 |
-| F4 | H5 external transfer | 6 | AQFN vs classical fusion on BDNeuro (100% models) | 1 |
+| (F4) | H5 external transfer | 6 | AQFN vs classical fusion on BDNeuro (100% models) — exploratory, not in the primary family | 1 |
 
 Co-primary for F1 and F2: test NLL difference with 95% paired bootstrap CI.
 
@@ -98,4 +99,6 @@ for all parameters (backbone included), as for the EfficientNet-B0 models in Stu
 
 | Date | Change | Reason |
 | --- | --- | --- |
-| | | |
+| 2026-12-13 | Primary internal test = BRISC test minus 112 exact train duplicates; official 1,000 reported as secondary | Stage 1 audit found 106 test images with pHash distance 0 and 109 with feature cosine ≥ 0.99 to a training image (union 112, 101 of them meningioma), despite the dataset's stated deduplication |
+| 2026-12-13 | Near-duplicate bins (pHash 1–6, cosine 0.95–0.99) inspected visually (24 random pairs per bin) before any test evaluation; a bin is added to the exclusion only if ≥ 90% of inspected pairs show the same slice | Nearest-neighbour label agreement alone cannot separate duplicates from same-class look-alikes |
+| 2026-12-13 | External sets filtered against BRISC + Nickparvar pool; H5/F4 downgraded to exploratory | 3,235 of 5,941 BDNeuro and 532 of 1,505 PMRAM images are exact pHash matches to BRISC images, so neither set can be described as independent hospital data |

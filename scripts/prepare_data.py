@@ -35,6 +35,8 @@ def main():
     ap.add_argument("--brisc-test", required=True)
     ap.add_argument("--external", action="append", default=[],
                     help="name=path[,path...] ; each path is an ImageFolder root (class sub-folders)")
+    ap.add_argument("--reference", action="append", default=[],
+                    help="name=path[,path...] public pool used ONLY to filter external sets (e.g. nickparvar)")
     ap.add_argument("--out", default="data_manifest")
     ap.add_argument("--threshold", type=int, default=6)
     ap.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2, 3, 4])
@@ -46,6 +48,8 @@ def main():
     for e in a.external:
         k, v = e.split("=", 1)
         sets[k] = v
+    refs = dict(r.split("=", 1) for r in a.reference)
+    sets.update(refs)
     frames = {}
     for name, root in sets.items():
         items = [it for r in root.split(",") for it in scan_folder(r)]
@@ -70,8 +74,9 @@ def main():
     report["brisc_test_images_with_train_match"] = len({i for i, _, _ in cross})
 
     # external sets: drop images matching any BRISC image; collapse internal near-dups
-    brisc_all = np.concatenate([h, te.phash.to_numpy(np.uint64)])
-    for name in [k for k in frames if k not in ("brisc_train", "brisc_test")]:
+    brisc_all = np.concatenate([h, te.phash.to_numpy(np.uint64)] + [frames[r].phash.to_numpy(np.uint64) for r in refs])
+    report["external_filter_pool"] = ["brisc_train", "brisc_test"] + list(refs)
+    for name in [k for k in frames if k not in ("brisc_train", "brisc_test") and k not in refs]:
         df = frames[name]
         eh = df.phash.to_numpy(np.uint64)
         m = {i for i, _, _ in near_duplicate_pairs(eh, brisc_all, threshold=a.threshold)}

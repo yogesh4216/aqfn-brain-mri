@@ -23,7 +23,7 @@ def main():
     os.makedirs(a.out, exist_ok=True)
     for f in sorted(glob.glob(os.path.join(a.manifests, "*.csv"))):
         name = os.path.basename(f)[:-4]
-        if name.startswith("split_"):
+        if name.startswith("split_") or name in ("nickparvar",) or name.endswith(("_eval", "_clean")):
             continue
         df = pd.read_csv(f)
         if "keep" in df:
