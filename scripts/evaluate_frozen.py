@@ -66,12 +66,13 @@ def main():
     ap.add_argument("--manifests", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--images", action="store_true", help="compute corrupted BRISC test features")
+    ap.add_argument("--only-shuffle", action="store_true", help="re-run only the Q-shuffle intervention")
     ap.add_argument("--shard", type=int, default=0)
     ap.add_argument("--nshards", type=int, default=1)
     a = ap.parse_args()
     os.makedirs(os.path.join(a.out, "preds"), exist_ok=True)
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    sets = load_sets(a.features, a.manifests, a.out, a.images)
+    sets = load_sets(a.features, a.manifests, a.out, a.images and not a.only_shuffle)
     print("sets:", {k: len(v[1]) for k, v in sets.items()})
 
     run_dirs = sorted({os.path.dirname(p) for p in glob.glob(a.runs_glob, recursive=True)})
@@ -87,10 +88,18 @@ def main():
         has_branch = getattr(model, "branch", None) is not None
         for name, (X, y) in sets.items():
             ivs = [None, "zero", "shuffle"] if (has_branch and name == "brisc_test") else [None]
+            if a.only_shuffle:
+                if not (has_branch and name == "brisc_test"):
+                    continue
+                ivs = ["shuffle"]
             for iv in ivs:
                 model.intervention = iv
                 torch.manual_seed(0)
-                dl = DataLoader(feature_dataset(X, y), batch_size=256, shuffle=False)
+                # shuffle: batches must be random across the set; test files are sorted by class,
+                # so within-batch permutation of a sequential loader would swap q' between
+                # same-class images and leak label structure (bug found 2026-12-14)
+                g = torch.Generator().manual_seed(0)
+                dl = DataLoader(feature_dataset(X, y), batch_size=256, shuffle=(iv == "shuffle"), generator=g)
                 probs, yy, idx, parts = predict(model, dl, device, collect_parts=True)
                 tag = f"{c['run_id']}__{name}" + (f"__{iv}" if iv else "")
                 pd.DataFrame(np.c_[idx, yy, probs.argmax(1), probs],
@@ -113,7 +122,10 @@ def main():
                     drows.append(d)
         model.intervention = None
         print(f"[{k + 1}/{len(run_dirs)}] {c['run_id']}", flush=True)
-    pd.DataFrame(mrows).to_csv(os.path.join(a.out, f"metrics_shard{a.shard}.csv"), index=False)
+    tag = "_shuffle_fix" if a.only_shuffle else ""
+    pd.DataFrame(mrows).to_csv(os.path.join(a.out, f"metrics{tag}_shard{a.shard}.csv"), index=False)
+    if a.only_shuffle:
+        return
     pd.DataFrame(drows).to_csv(os.path.join(a.out, f"diagnostics_shard{a.shard}.csv"), index=False)
 
 

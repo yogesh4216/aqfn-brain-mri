@@ -69,7 +69,8 @@ def evaluate(cfg, rdir, sets, device, out):
         for iv in ([None, "zero", "shuffle"] if (has_branch and name == "brisc_test") else [None]):
             head.intervention = iv
             torch.manual_seed(0)
-            dl = DataLoader(ds, batch_size=64, shuffle=False, num_workers=2)
+            g = torch.Generator().manual_seed(0)  # random batches for shuffle: test files are class-sorted
+            dl = DataLoader(ds, batch_size=64, shuffle=(iv == "shuffle"), generator=g, num_workers=2)
             want = name == "brisc_test" and iv is None
             res = predict(model, dl, device, collect_parts=want)
             probs, y, idx = res[:3]
