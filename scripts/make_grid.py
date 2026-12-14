@@ -80,6 +80,19 @@ def stage4(aqfn_q, plain_q):
     return out
 
 
+def stage5(aqfn_q, plain_q):
+    """End-to-end fine-tuning: 6 models x 4 fractions x 5 seeds (Study 1 schedule)."""
+    a, p = QuantumConfig(**aqfn_q), QuantumConfig(**plain_q)
+    out = []
+    kw = dict(mode="end2end", epochs=20, batch_size=16, lr=1e-3)
+    for m, f, s in itertools.product(["mlp", "vqc_original", "matched_bottleneck", "classical_fusion", "aqfn"],
+                                     [0.1, 0.25, 0.5, 1.0], range(5)):
+        out.append(rc(m, a, f, s, **kw))
+    for f, s in itertools.product([0.1, 0.25, 0.5, 1.0], range(5)):
+        out.append(rc("vqc_plain", p, f, s, **kw))
+    return out
+
+
 def write(name, runs):
     """Write unique runs, skipping any already in an earlier stage's run list."""
     os.makedirs("configs", exist_ok=True)
@@ -103,7 +116,7 @@ def write(name, runs):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--stage", choices=["2a", "2b", "4"], required=True)
+    ap.add_argument("--stage", choices=["2a", "2b", "4", "5"], required=True)
     ap.add_argument("--top", help="JSON list of 3 QuantumConfig dicts (for 2b)")
     ap.add_argument("--aqfn", help="JSON QuantumConfig dict chosen in Stage 3 (for 4)")
     ap.add_argument("--plain", help="JSON QuantumConfig dict for the plain VQC (for 4)")
@@ -112,5 +125,7 @@ if __name__ == "__main__":
         write("stage2a", stage2a())
     elif a.stage == "2b":
         write("stage2b", stage2b(json.loads(a.top)))
-    else:
+    elif a.stage == "4":
         write("stage4", stage4(json.loads(a.aqfn), json.loads(a.plain)))
+    else:
+        write("stage5", stage5(json.loads(a.aqfn), json.loads(a.plain)))

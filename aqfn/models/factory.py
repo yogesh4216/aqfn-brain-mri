@@ -101,6 +101,9 @@ class BackboneModel(nn.Module):
 
     def __init__(self, head: nn.Module, pretrained=True):
         super().__init__()
+        import os
+        if os.environ.get("AQFN_NO_PRETRAINED"):  # offline tests only
+            pretrained = False
         w = tvm.EfficientNet_B0_Weights.DEFAULT if pretrained else None
         self.cnn = tvm.efficientnet_b0(weights=w)
         self.cnn.classifier = nn.Identity()
