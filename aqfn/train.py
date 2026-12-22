@@ -51,6 +51,7 @@ class RunConfig:
     fusion: dict = field(default_factory=lambda: FusionConfig().to_dict())
     plain_quantum: dict | None = None
     log_every_epoch_diagnostics: bool = True
+    patience: int | None = None      # early stopping on val macro-F1 (Stage 5b); None = off
 
     def fusion_cfg(self) -> FusionConfig:
         f = dict(self.fusion)
@@ -58,7 +59,10 @@ class RunConfig:
         return FusionConfig(quantum=q, **f)
 
     def run_id(self) -> str:
-        h = hashlib.sha1(json.dumps(asdict(self), sort_keys=True, default=str).encode()).hexdigest()[:8]
+        d = asdict(self)
+        if d.get("patience") is None:  # keep run ids of earlier stages unchanged
+            d.pop("patience", None)
+        h = hashlib.sha1(json.dumps(d, sort_keys=True, default=str).encode()).hexdigest()[:8]
         return f"{self.model}__{self.mode}__f{int(round(self.fraction * 100)):03d}__s{self.seed}__{h}"
 
 
@@ -157,6 +161,7 @@ def train_run(cfg: RunConfig, train_ds, val_ds, out_dir: str, device=None, num_w
         g.set_state(s["rng_loader"])
 
     hist_path = os.path.join(rdir, "history.csv")
+    stopped_early = None
     t0 = time.time()
     for epoch in range(start_epoch, cfg.epochs):
         model.train()
@@ -193,9 +198,13 @@ def train_run(cfg: RunConfig, train_ds, val_ds, out_dir: str, device=None, num_w
                     "epoch": epoch, "best": best, "rng_torch": torch.get_rng_state(),
                     "rng_np": np.random.get_state(), "rng_py": random.getstate(),
                     "rng_loader": g.get_state()}, ck)
+        if cfg.patience is not None and (epoch + 1) - best["epoch"] >= cfg.patience:
+            stopped_early = epoch + 1
+            break
 
     result = {"run_id": cfg.run_id(), **asdict(cfg), "trainable_params": n_params,
               "train_seconds_this_session": time.time() - t0, "n_train": len(train_ds), "n_val": len(val_ds),
+              "stopped_early_at": stopped_early,
               **{f"best_{k}": v for k, v in best.items()}}
     with open(os.path.join(rdir, "result.json"), "w") as fh:
         json.dump(result, fh, indent=2, default=str)

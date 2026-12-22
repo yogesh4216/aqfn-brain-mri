@@ -23,6 +23,7 @@ MODEL_NAMES = (
     # single-component ablations
     "aqfn_noreupload", "aqfn_noentangle", "aqfn_entangle", "aqfn_fixedgate", "aqfn_nooutscale",
     "vqc_plain",           # H1/H2 interventions: plain VQC head with configurable scaling
+    "vqc_plain_bounded",   # plain VQC with the circuit replaced by a bounded Fourier surrogate
 )
 
 
@@ -86,9 +87,11 @@ def build_head(name: str, fusion: FusionConfig | None = None, num_classes=4, mlp
         return OriginalVQCHead(num_classes)
     if name == "matched_bottleneck":
         return matched_bottleneck(fusion, num_classes)
-    if name == "vqc_plain":
+    if name in ("vqc_plain", "vqc_plain_bounded"):
         c = copy.deepcopy(fusion)
         c.residual = False
+        if name == "vqc_plain_bounded":
+            c.branch = "fourier_bounded"
         if plain_q is not None:
             c.quantum = plain_q
             c.d = plain_q.in_dim

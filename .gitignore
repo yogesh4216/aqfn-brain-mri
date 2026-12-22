@@ -5,3 +5,4 @@ features/
 data_manifest/
 *.pt
 .DS_Store
+manuscript/

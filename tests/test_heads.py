@@ -14,7 +14,11 @@ def base():
 
 @pytest.mark.parametrize("name", MODEL_NAMES)
 def test_every_model_builds_and_runs(name):
-    m = build_head(name, base())
+    if name == "vqc_plain_bounded":  # defined for the pi_sigmoid angle map, as the plain VQC it replaces
+        q = QuantumConfig(in_dim=4, n_qubits=4, n_layers=2, encoding="reupload", angle_map="pi_sigmoid")
+        m = build_head(name, base(), plain_q=q)
+    else:
+        m = build_head(name, base())
     f = torch.randn(6, 1280)
     logits, parts = m(f, return_parts=True)
     assert logits.shape == (6, 4)
@@ -65,3 +69,25 @@ def test_separate_quantum_lr_group():
     assert names["quantum"]["lr"] == 1e-2 and names["quantum"]["weight_decay"] == 0.0
     n_all = sum(p.numel() for p in m.parameters())
     assert sum(p.numel() for g in groups for p in g["params"]) == n_all
+
+
+def test_bounded_fourier_branch_range_and_params():
+    import torch
+    from aqfn.models.factory import build_head
+    from aqfn.models.heads import count_trainable
+    from aqfn.models.quantum import QuantumConfig
+    q = QuantumConfig(in_dim=8, n_qubits=8, n_layers=2, encoding="reupload", angle_map="pi_sigmoid",
+                      entanglement="none", output_scale=False)
+    plain = build_head("vqc_plain", plain_q=q)
+    bounded = build_head("vqc_plain_bounded", plain_q=q)
+    assert abs(count_trainable(plain) - count_trainable(bounded)) / count_trainable(plain) < 0.02
+    _, parts = bounded(100 * torch.randn(64, 1280), return_parts=True)
+    assert parts["branch"].abs().max() <= 1.0
+
+
+def test_patience_does_not_change_old_run_ids():
+    from aqfn.train import RunConfig
+    a = RunConfig(model="mlp", fraction=0.1, seed=0)
+    b = RunConfig(model="mlp", fraction=0.1, seed=0, patience=None)
+    c = RunConfig(model="mlp", fraction=0.1, seed=0, patience=8)
+    assert a.run_id() == b.run_id() != c.run_id()

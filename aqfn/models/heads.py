@@ -82,7 +82,7 @@ class FusionConfig:
     d: int = 4                      # bottleneck dimension
     hidden: int = 16                # fused feature width h
     gate_hidden: int = 16
-    branch: str = "quantum"         # "quantum" | "sinusoidal" | "none"
+    branch: str = "quantum"         # "quantum" | "sinusoidal" | "fourier_bounded" | "none"
     residual: bool = True           # classical residual path + gate
     fixed_gate: float | None = None  # e.g. 0.5 to replace the learned gate
     quantum: QuantumConfig = field(default_factory=QuantumConfig)
@@ -91,6 +91,42 @@ class FusionConfig:
         d = asdict(self)
         return d
 
+
+
+class BoundedFourierBranch(nn.Module):
+    """Classical replacement for a product-state re-uploading circuit with the SAME input
+    rescaling and the SAME output range.
+
+    Input:  theta = pi * sigmoid(z)  (identical to the circuit's pi_sigmoid angle map)
+    Output: q_i = tanh(c_i + sum_{k=1..L} a_ik cos(k theta_i) + b_ik sin(k theta_i))  in (-1, 1),
+            optionally times a per-qubit output scale, as <Z_i> in the circuit.
+    Without entanglement, qubit i of a re-uploading circuit with L uploads of the same
+    feature computes a Fourier series of degree <= L in theta_i bounded in [-1, 1]; this
+    branch has that function class with n*(2L+1) parameters (circuit: 3*n*L).
+    Defined only for one feature per qubit (d <= n_qubits) and the pi_sigmoid angle map."""
+
+    def __init__(self, qcfg: QuantumConfig):
+        super().__init__()
+        from .quantum import upload_plan
+        per, k, plan = upload_plan(qcfg)
+        if k != 1 or qcfg.angle_map != "pi_sigmoid" or qcfg.encoding == "multiaxis":
+            raise ValueError("BoundedFourierBranch needs one feature per qubit and pi_sigmoid angles")
+        self.d, self.n = qcfg.in_dim, qcfg.n_qubits
+        self.L = sum(c is not None for c in plan)
+        self.a = nn.Parameter(0.1 * torch.randn(self.n, self.L))
+        self.b = nn.Parameter(0.1 * torch.randn(self.n, self.L))
+        self.c = nn.Parameter(torch.zeros(self.n))
+        self.out_w = nn.Parameter(torch.ones(self.n)) if qcfg.output_scale else None
+
+    def forward(self, z):
+        theta = math.pi * torch.sigmoid(z)
+        if self.d < self.n:  # unused qubits get angle 0, as the circuit pads them
+            theta = torch.nn.functional.pad(theta, (0, self.n - self.d))
+        k = torch.arange(1, self.L + 1, device=z.device, dtype=z.dtype)
+        kt = theta.unsqueeze(-1) * k                      # (B, n, L)
+        s = (self.a * torch.cos(kt) + self.b * torch.sin(kt)).sum(-1) + self.c
+        q = torch.tanh(s)
+        return q * self.out_w if self.out_w is not None else q
 
 class FusionHead(nn.Module):
     """AQFN and its controls.
@@ -110,12 +146,14 @@ class FusionHead(nn.Module):
         d, h = cfg.d, cfg.hidden
         self.proj = nn.Linear(in_dim, d)
         qcfg = cfg.quantum
-        if cfg.branch in ("quantum", "sinusoidal"):
+        if cfg.branch in ("quantum", "sinusoidal", "fourier_bounded"):
             if qcfg.in_dim != d:
                 raise ValueError("quantum.in_dim must equal d")
             n_out = qcfg.n_qubits
             if cfg.branch == "quantum":
                 self.branch = QuantumLayer(qcfg)
+            elif cfg.branch == "fourier_bounded":
+                self.branch = BoundedFourierBranch(qcfg)
             else:
                 target = n_circuit_params(qcfg) + (qcfg.n_qubits if qcfg.output_scale else 0) \
                     + (2 * d * sum(1 for _ in range(_n_uploads(qcfg))) if qcfg.angle_map == "adaptive" else 0)

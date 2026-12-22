@@ -70,3 +70,18 @@ def test_resume_after_interruption_matches_uninterrupted(tmp_path, monkeypatch):
     monkeypatch.setattr(T, "all_metrics", real)
     res = train_run(cfg, tr, va, str(tmp_path / "int"), device="cpu")
     assert res["best_val_macro_f1"] == ref["best_val_macro_f1"]
+
+
+def test_early_stopping_and_bounded_model(tmp_path):
+    x, y = synthetic()
+    q = QuantumConfig(in_dim=8, n_qubits=8, n_layers=2, encoding="reupload", angle_map="pi_sigmoid",
+                      entanglement="none")
+    cfg = RunConfig(model="vqc_plain_bounded", epochs=30, batch_size=32, patience=2, lr=1e-2,
+                    fusion=FusionConfig(d=8, quantum=q).to_dict(), plain_quantum=q.to_dict())
+    tr, va = feature_dataset(x, y, np.arange(150)), feature_dataset(x, y, np.arange(150, 200))
+    res = train_run(cfg, tr, va, str(tmp_path), device="cpu")
+    n_epochs = len((tmp_path / cfg.run_id() / "history.csv").read_text().splitlines()) - 1
+    if res["stopped_early_at"] is not None:
+        assert n_epochs == res["stopped_early_at"] == res["best_epoch"] + 2
+    else:
+        assert n_epochs == 30
