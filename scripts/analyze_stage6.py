@@ -55,6 +55,8 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--end2end", action="store_true",
                     help="Stage 5 results: only the primary F3 family (vqc_plain has a single variant here)")
+    ap.add_argument("--post-hoc-bounded", action="store_true",
+                    help="Stage 5b: add plain VQC vs bounded classical control (post hoc family)")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     met = pd.concat([pd.read_csv(f) for f in glob.glob(os.path.join(a.stage6, "metrics_shard*.csv"))])
@@ -95,6 +97,8 @@ def main():
     if a.end2end:
         families = {"F3_H3_attribution_end2end_primary": families["F3_H3_attribution_frozen_supporting"],
                     "supporting_vqc_plain_vs_mlp": [("vqc_plain[pi_sigmoid,no_outscale]", "mlp")]}
+        if a.post_hoc_bounded:
+            families["post_hoc_bounded_control"] = [("vqc_plain[pi_sigmoid,no_outscale]", "vqc_plain_bounded")]
     frows = []
     for fam, pairs in families.items():
         for sname in ("clean", "sensitivity", "official"):
